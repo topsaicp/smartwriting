@@ -51,6 +51,8 @@ jobs:
         run: npm test
       - name: Build unified learning workspace
         run: npm run build
+        env:
+          ACCOUNT_APP_URL: ${{ vars.ACCOUNT_APP_URL }}
       - name: Upload course and writing workspace
         uses: actions/upload-pages-artifact@v4
         with:

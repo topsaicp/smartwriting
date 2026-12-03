@@ -1,1 +1,1 @@
-window.SCHOLARFLOW_CONFIG={mode:'local'};
+window.SCHOLARFLOW_CONFIG={"mode":"unconfigured","accountAppUrl":""};

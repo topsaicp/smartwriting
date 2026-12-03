@@ -1,11 +1,11 @@
 # 账号服务器部署（尚未在 GitHub Pages 运行）
 
-GitHub 当前发布统一课程、资料、写作与学习工作区。本目录用于在宝塔部署同一界面的账号服务器，启用机构成员、教师课程和作业反馈衔接；真实付费功能保持关闭。GitHub Pages 不能运行 Node、数据库或服务端密钥。
+GitHub 当前发布正式登录与注册入口；真实账号及工作区由后端提供。本目录用于在宝塔部署同一界面的账号服务器，启用机构成员、教师课程和作业反馈衔接；真实付费功能保持关闭。GitHub Pages 不能运行 Node、数据库或服务端密钥。
 
 ## 部署前准备
 
 1. 建议分配独立子域名，例如 `study.你的域名`。代码当前按域名根路径部署，不要直接塞入现有 `/products/` 产品目录。
-2. 安装 Node.js 24，准备可发送验证邮件的 SMTP。没有 SMTP 时，不开放账号注册。
+2. 安装 Node.js 24。本版使用简单注册，无需 SMTP；邮件验证和密码找回可在后续配置。
 3. 将源码部署在 `/www/server/scholarflow`，数据保存在 `/www/server/scholarflow-data`，备份在 `/www/server/scholarflow-backups`。源码、环境文件及数据库不能作为 Nginx 静态目录公开。
 4. 为运行用户授予数据和备份目录写入权限；限制 `.env` 的文件权限。服务器仅监听 `127.0.0.1:4187`，无需将 4187 对公网开放。
 
@@ -20,7 +20,7 @@ npm run build
 cp .env.example .env
 ```
 
-在服务器本地编辑 `.env`：设置 `APP_ORIGIN` 为实际 HTTPS 根域名（不带尾部斜杠或子路径）、SMTP 参数、数据库路径。SMTP 配置有效后将 `REGISTRATION=open`。
+在服务器本地编辑 `.env`：设置 `APP_ORIGIN` 为实际 HTTPS 根域名（不带尾部斜杠或子路径）、数据库路径。保持 `REGISTRATION=open`、`EMAIL_VERIFICATION=optional`，SMTP 可以留空。
 
 ```sh
 npm start
@@ -28,10 +28,10 @@ npm start
 
 通过 `deploy/nginx.conf.example` 为新子域名设置反向代理，并在宝塔申请 HTTPS 证书。检查 `nginx -t` 通过后重载；不要覆盖公司门户及 SmartCourse 等其他站点的 server 块。停止临时进程后，使用宝塔 Node 项目管理或 `scholarflow.service.example` 持续运行应用，二者选一。
 
-先通过正式站点注册自己的邮箱，完成验证，再在服务器上执行：
+先通过正式站点注册自己的账号，再在服务器上执行：
 
 ```sh
-npm run admin -- promote your-verified-email@example.com
+npm run admin -- promote your-registered-email@example.com
 ```
 
 重新登录后可管理学生/老师角色、停用账号和 AI 配额。没有默认账号或默认密码，不可从网页注册管理员。
@@ -59,13 +59,13 @@ npm run backup
 ## 上线验收
 
 - 两个独立账号不能访问彼此资料；刷新和另一设备登录后数据一致。
-- 注册邮件、验证链接、找回密码、旧会话失效均实际成功。
+- 简单注册无需邮件即可登录，退出后会话失效；后续启用邮件时再验收验证与找回流程。
 - 学生只分享主动选定的资料；撤销后老师无法继续读取。
 - 未登录/非管理员无法调用管理接口；停用账号立即失效。
 - AI 服务真实联通、额度校验生效、失败不消耗次数；密钥不在静态资源中。
 - 根据实际运营主体补充服务条款、隐私政策、支持渠道及留存规则，避免把项目默认说明当成完整运营政策。
 
-目前 GitHub 部署仅验证免费本机版；以上服务器验收不能由静态网站上线成功替代。
+目前 GitHub 部署只包含正式账号界面；真实注册登录已在本机后端验证。服务器上线验收不能由静态页面发布成功替代。
 
 ## 3.0 课程协作
 统一界面由 dist 提供，后端动态提供 app-config.js 的 server 模式。数据库自动新增 learning_space 与 writing_spaces 表，不删除旧表。平台管理员在机构管理页开通机构，再按已验证邮箱分配机构管理员、教师及学生席位。教师创建机构课程并添加成员，学生提交作业，教师发布反馈。私人资料不会自动共享。

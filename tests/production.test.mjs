@@ -9,7 +9,7 @@ import {zipSync,strToU8} from 'fflate';
 async function fixture(t,extra={}){
   const db=openStore(':memory:'),mails=[];
   const env={APP_ORIGIN:'http://127.0.0.1:4187',REGISTRATION:'open',...extra.env};
-  const app=createApp({db,env,mailer:async(to,subject,text)=>mails.push({to,subject,text}),test:true,fetcher:extra.fetcher});
+  const app=createApp({db,env,...(extra.noMailer?{}:{mailer:async(to,subject,text)=>mails.push({to,subject,text})}),test:true,fetcher:extra.fetcher});
   await new Promise(r=>app.server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+app.server.address().port;
   t.after(async()=>{await app.close();db.close();});
   const call=async(p,body,session={},method)=>{const response=await fetch(base+'/api/'+p,{method:method||(body===undefined?'GET':'POST'),headers:{Origin:env.APP_ORIGIN,...(body===undefined?{}:{'Content-Type':'application/json'}),...(session.cookie?{Cookie:session.cookie,'X-CSRF-Token':session.csrf||''}:{}),...session.headers},body:body===undefined?undefined:JSON.stringify(body)});return {status:response.status,data:await response.json(),cookie:response.headers.get('set-cookie')?.split(';')[0]};};

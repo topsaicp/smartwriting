@@ -17,9 +17,14 @@ export async function parseFile(name,bytes,baseURL){
     const pdfjs=await import(/* @vite-ignore */new URL('vendor/pdf.mjs',baseURL).href);
     pdfjs.GlobalWorkerOptions.workerSrc=new URL('vendor/pdf.worker.mjs',baseURL).href;
     const task=pdfjs.getDocument({data:new Uint8Array(bytes),isEvalSupported:false,useSystemFonts:true});
-    const timer=setTimeout(()=>task.destroy(),60000);
+    let timedOut=false;
+    const timer=setTimeout(()=>{timedOut=true;task.destroy();},60000);
     try{const pdf=await task.promise;if(pdf.numPages>300)throw new Error('单个 PDF 最多支持 300 页');
       for(let i=1;i<=pdf.numPages;i++){const p=await pdf.getPage(i),c=await p.getTextContent();pages.push({number:i,text:c.items.map(x=>(x.str||'')+(x.hasEOL?'\n':' ')).join('').trim()});p.cleanup();}unit='页';
+    }catch(error){
+      if(timedOut)throw new Error('PDF 解析超时，请拆分文件后重试');
+      if(error?.name==='PasswordException')throw new Error('PDF 已加密，请先解除密码保护再上传');
+      throw new Error(error?.message||'PDF 无法解析，请确认文件完整且包含可选中的文字');
     }finally{clearTimeout(timer);await task.destroy();}
   }else if(['docx','pptx'].includes(ext)){
     let size=0;

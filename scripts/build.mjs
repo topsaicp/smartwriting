@@ -11,5 +11,5 @@ await writeFile(path.join(out,'app-config.js'),"window.SCHOLARFLOW_CONFIG={mode:
 await mkdir(path.join(out,'vendor'),{recursive:true});
 for(const name of ['pdf.mjs','pdf.worker.mjs'])await copyFile(path.join(root,'node_modules/pdfjs-dist/build',name),path.join(out,'vendor',name));
 await copyFile(path.join(root,'node_modules/pdfjs-dist/LICENSE'),path.join(out,'vendor/pdfjs-LICENSE.txt'));
-await writeFile(path.join(out,'version.json'),JSON.stringify({version:'3.0.0',courses:true,uploads:true,questionBank:true,accountBackend:'available-not-hosted-on-pages',billing:false})+'\n');
+await writeFile(path.join(out,'version.json'),JSON.stringify({version:'3.1.0',courses:true,uploads:true,questionBank:true,accountBackend:'available-not-hosted-on-pages',billing:false})+'\n');
 console.log('Built unified course, reading, writing and learning workspace in dist.');

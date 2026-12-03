@@ -23,5 +23,5 @@ test('chart coordinates preserve scale and each point represents its score',()=>
 test('original teaching and reference source remains equivalent to preserved archive',()=>{
   const crypto=require('node:crypto');const file=fs.readFileSync(path.join(__dirname,'../prototype/sample-data.js'),'utf8').replace(/\r\n/g,'\n');
   const expected=fs.readFileSync(path.join(__dirname,'core-data.sha256'),'utf8').trim();assert.equal(crypto.createHash('sha256').update(file).digest('hex'),expected);
-  const index=fs.readFileSync(path.join(__dirname,'../prototype/index.html'),'utf8');for(const f of ['app.js','learning.js','commerce.js','analytics.js'])assert.ok(index.includes(f));
+  const index=fs.readFileSync(path.join(__dirname,'../prototype/index.html'),'utf8');for(const f of ['hub.js','learning.js','analytics.js'])assert.ok(index.includes(f));
 });

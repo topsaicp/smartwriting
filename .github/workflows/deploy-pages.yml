@@ -49,9 +49,9 @@ jobs:
         run: npm ci
       - name: Test application and backend
         run: npm test
-      - name: Build integrated learning prototype
+      - name: Build unified learning workspace
         run: npm run build
-      - name: Upload preserved core and analytics
+      - name: Upload course and writing workspace
         uses: actions/upload-pages-artifact@v4
         with:
           path: dist

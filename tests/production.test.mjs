@@ -65,6 +65,34 @@ test('AI is unavailable without server configuration, never returns preset answe
   const f=await fixture(t),a=await f.account('alice@example.test');assert.equal((await f.call('config')).data.ai,false);
   assert.equal((await f.call('ai',{kind:'qa'},a)).status,503);
 });
+
+test('learning API ties institution roles, private submissions and published feedback together',async t=>{
+  const f=await fixture(t),manager=await f.account('manager@example.test'),tutor=await f.account('tutor@example.test'),student=await f.account('student@example.test'),other=await f.account('other@example.test');
+  f.db.prepare("UPDATE users SET role='admin' WHERE id=?").run(manager.user.id);
+  const change=async(session,action,data)=>(await f.call('learning',{action,data},session));
+  const org=(await change(manager,'organization.create',{title:'Test organization'})).data.id;
+  for(const [s,role] of [[tutor,'teacher'],[student,'student'],[other,'student']])assert.equal((await change(manager,'organization.member',{org,email:s.user.email,role,features:['upload','practice']})).status,200);
+  const course=(await change(tutor,'course.create',{title:'Methods',org})).data.id;
+  for(const s of [student,other])await change(tutor,'course.member',{course,email:s.user.email});
+  assert.equal((await change(student,'task.add',{course,title:'Forbidden',instructions:'x'})).status,400);
+  const taskResult=await change(tutor,'task.add',{course,title:'Essay',instructions:'Explain research design'}),task=taskResult.data.state.tasks[0].id;
+  await change(student,'submission.add',{task,text:'Private student submission'});
+  assert.equal((await f.call('learning',undefined,other)).data.state.submissions.length,0);
+  const sub=(await f.call('learning',undefined,tutor)).data.state.submissions[0].id;
+  await change(tutor,'submission.review',{submission:sub,score:81,feedback:'Clarify your evidence',nextStep:'Review chapter two'});
+  assert.equal((await f.call('learning',undefined,student)).data.state.submissions[0].score,81);
+  assert.equal((await f.call('learning',{action:'course.create',data:{title:'CSRF'}},{cookie:student.cookie})).status,403);
+  await change(manager,'organization.member',{org,email:tutor.user.email,role:'teacher',active:false});
+  assert.equal((await f.call('learning',undefined,tutor)).data.state.courses.length,0);
+});
+
+test('writing API isolates accounts and detects concurrent overwrites',async t=>{
+  const f=await fixture(t),a=await f.account('writer@example.test'),b=await f.account('reader@example.test');
+  const body={state:{title:'Private draft',draftHtml:'<p>My own text</p>'},revision:0};
+  assert.equal((await f.call('writing',body,a,'PUT')).status,200);
+  assert.equal((await f.call('writing',undefined,b)).data.state,null);
+  assert.equal((await f.call('writing',body,a,'PUT')).status,409);
+});
 test('AI backend enforces per-user quotas, idempotency and restores quota on upstream failure',async t=>{
   let calls=0;const f=await fixture(t,{env:{AI_API_KEY:'test-only',AI_MODEL:'test-model',AI_BASE_URL:'https://provider.example.test'},fetcher:async()=>{calls++;if(calls===1)return new Response('',{status:503});return Response.json({choices:[{message:{content:'A test-provider response'}}]});}}),a=await f.account('alice@example.test');
   f.db.prepare('UPDATE users SET ai_limit=1 WHERE id=?').run(a.user.id);

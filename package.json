@@ -1,6 +1,6 @@
 {
   "name": "scholarflow",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,11 +8,11 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env backend/server.mjs",
-    "test": "node --test tests/production.test.mjs tests/billing-model.test.cjs tests/analytics.test.cjs",
+    "test": "node --test tests/production.test.mjs tests/analytics.test.cjs tests/learning-space.test.mjs",
     "admin": "node --env-file-if-exists=.env backend/admin.mjs",
     "backup": "node --env-file-if-exists=.env backend/backup.mjs",
     "build": "node scripts/build.mjs",
-    "build:account": "node scripts/build-account.mjs"
+    "build:account": "node scripts/build.mjs"
   },
   "dependencies": {
     "esbuild": "0.28.2",

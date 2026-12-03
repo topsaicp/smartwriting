@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import nodemailer from 'nodemailer';
 import {openStore,transaction} from './store.mjs';
 import {emptyWorkspace,validateWorkspace,rankPassages} from '../shared/workspace.mjs';
+import {emptyLearning,visibleLearning,changeLearning,allowance,accessCourse} from '../shared/learning-space.mjs';
 const scrypt=promisify(rawScrypt),ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const sha=x=>createHash('sha256').update(x).digest('hex'),secret=()=>randomBytes(32).toString('base64url');
 export async function hashPassword(password){const salt=secret();const hash=await scrypt(password,salt,64,{N:32768,r:8,p:1,maxmem:64*1024*1024});return salt+':'+hash.toString('hex');}
@@ -22,6 +23,9 @@ export function createApp(options={}){
   const env=options.env||process.env,port=Number(env.PORT||4187),origin=env.APP_ORIGIN||'http://127.0.0.1:'+port,production=env.NODE_ENV==='production';
   const url=new URL(origin);if(url.origin!==origin||production&&url.protocol!=='https:')throw Error('APP_ORIGIN 必须是无路径的站点 origin；生产环境必须使用 HTTPS');
   const db=options.db||openStore(env.DB_PATH||path.join(ROOT,'data','scholarflow.sqlite'));
+  db.exec('CREATE TABLE IF NOT EXISTS learning_space(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL)');
+  db.exec('CREATE TABLE IF NOT EXISTS writing_spaces(user_id TEXT PRIMARY KEY REFERENCES users(id),data TEXT NOT NULL,revision INTEGER NOT NULL)');
+  const learning=()=>{const r=db.prepare('SELECT data FROM learning_space WHERE id=1').get();return r?JSON.parse(r.data):emptyLearning();};
   db.prepare("UPDATE jobs SET status='failed' WHERE status='pending'").run();
   const aiConfigured=!!(env.AI_API_KEY&&env.AI_MODEL&&env.AI_BASE_URL),registration=env.REGISTRATION==='open',ipSalt=secret();let inFlight=0;
   if(aiConfigured){const u=new URL(env.AI_BASE_URL);if(u.protocol!=='https:'&&!options.test)throw Error('AI_BASE_URL 必须使用 HTTPS');}
@@ -40,7 +44,7 @@ export function createApp(options={}){
     rate('all:'+ip,300,60000);
     if(isWrite){if(req.headers.origin!==origin)fail(403,'请求来源不受信任');if(!String(req.headers['content-type']||'').startsWith('application/json'))fail(415,'需要 application/json 请求');if(u&&req.headers['x-csrf-token']!==u.csrf)fail(403,'登录校验已更新，请刷新页面');}
     const b=isWrite?await readJSON(req):{};
-    if(p==='/api/config'&&method==='GET')return {ai:aiConfigured,registration:registration&&mailConfigured,billing:false};
+    if(p==='/api/config'&&method==='GET')return {ai:aiConfigured,registration:registration&&mailConfigured,billing:false,learning:true};
     if(p==='/api/health'&&method==='GET')return {ok:true,version:'1.0.0'};
     if(p==='/api/auth/me'&&method==='GET')return {user:safeUser(u),csrf:u?.csrf||''};
     if(p.startsWith('/api/auth/')&&isWrite)rate('auth:'+ip,15,15*60000);
@@ -58,6 +62,13 @@ export function createApp(options={}){
     if(!u)fail(401,'请先登录');
     if(p==='/api/auth/logout'&&method==='POST'){run('DELETE FROM sessions WHERE hash=?',u.hash);res.setHeader('Set-Cookie',`sf_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${production?'; Secure':''}`);return {ok:true};}
     if(p==='/api/auth/password'&&method==='POST'){if(!await verifyPassword(password(b.currentPassword),u.password))fail(403,'当前密码不正确');const hash=await hashPassword(password(b.password));transaction(db,()=>{run('UPDATE users SET password=? WHERE id=?',hash,u.id);run('DELETE FROM sessions WHERE user_id=?',u.id);run('DELETE FROM tokens WHERE user_id=?',u.id);audit('password_change',u.id,null);});return {ok:true};}
+    if(p==='/api/writing'&&method==='GET'){const r=q('SELECT * FROM writing_spaces WHERE user_id=?',u.id);return r?{state:JSON.parse(r.data),revision:r.revision}:{state:null,revision:0};}
+    if(p==='/api/writing'&&method==='PUT')return transaction(db,()=>{if(!b.state||typeof b.state!=='object'||Array.isArray(b.state)||JSON.stringify(b.state).length>2000000)fail(400,'写作数据格式或容量不正确');const current=q('SELECT revision FROM writing_spaces WHERE user_id=?',u.id);if(b.revision!==(current?.revision||0))fail(409,'其他窗口已更新文稿，请先导出本页备份再刷新');const revision=b.revision+1;run('INSERT INTO writing_spaces VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,revision=excluded.revision',u.id,JSON.stringify(b.state),revision);return {revision};});
+    if(p==='/api/learning'&&method==='GET'){const s=learning();return {state:visibleLearning(s,u),personal:allowance(s,u),organizations:s.organizations.filter(o=>o.members.some(m=>m.id===u.id&&m.active)).map(o=>({id:o.id,...allowance(s,u,o.id)}))};}
+    if(p==='/api/learning'&&method==='POST')return transaction(db,()=>{const s=learning();try{
+      if(b.action==='organization.member'||b.action==='course.member'){const target=q('SELECT * FROM users WHERE email=? AND verified=1 AND enabled=1',email(b.data?.email));if(!target)fail(400,'请先让该成员注册并验证邮箱');b.data={...b.data,user:target.id,name:target.name};}
+      const result=changeLearning(s,u,b.action,b.data);run('INSERT INTO learning_space VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',JSON.stringify(s));audit('learning:'+b.action,u.id,result.id||null);return {...result,state:visibleLearning(s,u)};
+    }catch(e){if(e.status)throw e;fail(400,e.message);}});
     if(p==='/api/workspace'&&method==='GET')return getWorkspace(u.id);
     if(p==='/api/workspace'&&method==='PUT'){
       try{validateWorkspace(b.state);}catch(e){fail(400,e.message);}if(!Number.isSafeInteger(b.revision)||b.revision<0)fail(400,'资料版本无效');
@@ -75,10 +86,11 @@ export function createApp(options={}){
     }
     if(p==='/api/ai'&&method==='POST'){
       if(!aiConfigured)fail(503,'AI 服务尚未配置');if(b.consent!==true)fail(400,'请确认发送本次内容给 AI 服务');if(!['writing','qa'].includes(b.kind))fail(400,'任务类型无效');const question=str(b.question,2000),id=str(b.requestId,80);if(!/^[a-zA-Z0-9-]{20,80}$/.test(id))fail(400,'请求编号无效');
-      const fingerprint=sha(JSON.stringify([b.kind,question,b.draftId,b.docId]));const previous=q('SELECT * FROM jobs WHERE id=? AND user_id=?',id,u.id);if(previous){if(previous.fingerprint!==fingerprint)fail(409,'请求编号已用于其他内容');if(previous.status==='success')return JSON.parse(previous.result);fail(409,previous.status==='pending'?'本次任务仍在处理':'本次任务已结束，请重新提交');}
+      const fingerprint=sha(JSON.stringify([b.kind,question,b.draftId,b.docId,b.learningDocId,b.writingText]));const previous=q('SELECT * FROM jobs WHERE id=? AND user_id=?',id,u.id);if(previous){if(previous.fingerprint!==fingerprint)fail(409,'请求编号已用于其他内容');if(previous.status==='success')return JSON.parse(previous.result);fail(409,previous.status==='pending'?'本次任务仍在处理':'本次任务已结束，请重新提交');}
       if(inFlight>=3||q("SELECT id FROM jobs WHERE user_id=? AND status='pending'",u.id))fail(429,'已有任务正在处理，请稍后重试');
       const workspace=getWorkspace(u.id).state;let context,sources=[];
-      if(b.kind==='writing'){const d=workspace.drafts.find(d=>d.id===b.draftId);if(!d||!d.text.trim())fail(400,'请先保存非空草稿');if(d.text.length>25000)fail(400,'单次最多分析 25,000 字符，请拆分草稿');context=d.text;}
+      if(b.learningDocId){const s=learning(),d=visibleLearning(s,u).documents.find(d=>d.id===b.learningDocId);if(!d)fail(404,'资料不存在或无权访问');if(d.org&&!allowance(s,u,d.org).features.includes('ai'))fail(403,'机构未开通AI权限');if(d.org)fail(503,'机构AI额度池尚未开通，不扣除个人额度');sources=rankPassages([d],question);context=sources.map((p,i)=>`[${i+1}] ${p.title} ${p.unit}${p.number}\n${p.text}`).join('\n\n');}
+      else if(b.kind==='writing'){const d=b.writingText?{text:str(b.writingText,25000)}:workspace.drafts.find(d=>d.id===b.draftId);if(!d||!d.text.trim())fail(400,'请先保存非空草稿');if(d.text.length>25000)fail(400,'单次最多分析 25,000 字符，请拆分草稿');context=d.text;}
       else{const d=workspace.documents.find(d=>d.id===b.docId);if(!d)fail(404,'请选择已有资料');sources=rankPassages([d],question);context=sources.map((s,i)=>`[${i+1}] ${s.title} ${s.unit}${s.number}\n${s.text}`).join('\n\n');}
       const month=new Date().toISOString().slice(0,7);transaction(db,()=>{const count=q("SELECT COUNT(*) AS n FROM jobs WHERE user_id=? AND month=? AND status IN ('pending','success')",u.id,month).n;if(count>=u.ai_limit)fail(429,'本月 AI 使用额度已用完，请联系管理员');if(q('SELECT id FROM jobs WHERE id=?',id))fail(409,'请求编号已使用');run('INSERT INTO jobs VALUES(?,?,?,?,?,?,?)',id,u.id,fingerprint,month,'pending',null,Date.now());});
       inFlight++;
@@ -98,7 +110,7 @@ export function createApp(options={}){
       if(pathname.startsWith('/api/')){const result=await route(req,res,pathname);res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(result));return;}
       if(!['GET','HEAD'].includes(req.method))fail(405,'方法不支持');
       if(pathname==='/app-config.js'){res.setHeader('Content-Type',types['.js']);res.end("window.SCHOLARFLOW_CONFIG={mode:'server'};");return;}
-      const name=pathname==='/'?'index.html':pathname.slice(1);if(!/^[a-zA-Z0-9_./-]+$/.test(name)||name.split('/').includes('..')||name.split('/').some(x=>x.startsWith('.')))fail(404,'文件不存在');const file=path.resolve(ROOT,'account-dist',name);if(!file.startsWith(path.join(ROOT,'account-dist')+path.sep))fail(404,'文件不存在');let data;try{data=await readFile(file);}catch{fail(404,'文件不存在');}res.setHeader('Content-Type',types[path.extname(file)]||'application/octet-stream');res.end(req.method==='HEAD'?undefined:data);
+      const name=pathname==='/'?'index.html':pathname.slice(1);if(!/^[a-zA-Z0-9_./-]+$/.test(name)||name.split('/').includes('..')||name.split('/').some(x=>x.startsWith('.')))fail(404,'文件不存在');const file=path.resolve(ROOT,'dist',name);if(!file.startsWith(path.join(ROOT,'dist')+path.sep))fail(404,'文件不存在');let data;try{data=await readFile(file);}catch{fail(404,'文件不存在');}res.setHeader('Content-Type',types[path.extname(file)]||'application/octet-stream');res.end(req.method==='HEAD'?undefined:data);
     }catch(error){const status=error.status||500;res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify({error:status===500?'服务器暂时不可用':error.message}));if(status===500)console.error('Request failed:',error.name);}
   });
   server.requestTimeout=90000;server.headersTimeout=10000;server.keepAliveTimeout=5000;

@@ -1,0 +1,10 @@
+import {backup} from 'node:sqlite';
+import {mkdirSync} from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {openStore} from './store.mjs';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const directory=process.env.BACKUP_DIR||path.join(root,'backups');mkdirSync(directory,{recursive:true,mode:0o700});
+const db=openStore(process.env.DB_PATH||path.join(root,'data','scholarflow.sqlite'));
+const destination=path.join(directory,'scholarflow-'+new Date().toISOString().replace(/[:.]/g,'-')+'.sqlite');
+await backup(db,destination);db.close();console.log('备份已保存：'+destination);

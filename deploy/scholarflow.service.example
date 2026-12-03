@@ -1,0 +1,21 @@
+[Unit]
+Description=ScholarFlow learning workspace
+After=network.target
+
+[Service]
+Type=simple
+User=www
+Group=www
+WorkingDirectory=/www/server/scholarflow
+# 用 command -v node 的实际结果替换 /usr/bin/node；要求 Node 24。
+ExecStart=/usr/bin/node --env-file=.env backend/server.mjs
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/www/server/scholarflow-data /www/server/scholarflow-backups
+
+[Install]
+WantedBy=multi-user.target

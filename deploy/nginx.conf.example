@@ -1,0 +1,12 @@
+# 宝塔：为专用子域名建立站点、申请 HTTPS，保留现有 SSL 配置。
+# 将以下块放入该专用站点的 server {} 中，不要覆盖门户与其他产品的配置。
+client_max_body_size 16m;
+location / {
+    proxy_pass http://127.0.0.1:4187;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 90s;
+    proxy_send_timeout 90s;
+}
+# 应用源码和 data/.env 应放在 Nginx 静态目录之外。

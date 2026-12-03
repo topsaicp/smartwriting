@@ -1,0 +1,23 @@
+{
+  "name": "scholarflow",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0 <25"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env backend/server.mjs",
+    "test": "node --test tests/production.test.mjs",
+    "admin": "node --env-file-if-exists=.env backend/admin.mjs",
+    "backup": "node --env-file-if-exists=.env backend/backup.mjs",
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "fast-xml-parser": "5.12.1",
+    "fflate": "0.8.3",
+    "nodemailer": "10.6.3",
+    "pdfjs-dist": "6.5.438"
+  }
+}

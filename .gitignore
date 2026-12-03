@@ -12,3 +12,7 @@ artifacts/
 *.key
 *.sqlite
 *.sqlite-*
+data/
+backups/
+*.db
+*.db-*

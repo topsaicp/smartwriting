@@ -5,6 +5,12 @@ on:
     branches: [main]
     paths:
       - 'dist/**'
+      - 'frontend/**'
+      - 'shared/**'
+      - 'backend/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'package*.json'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
@@ -33,7 +39,18 @@ jobs:
           persist-credentials: false
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-      - name: Upload static prototype
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Test application and backend
+        run: npm test
+      - name: Build free browser workspace
+        run: npm run build
+      - name: Upload free local workspace
         uses: actions/upload-pages-artifact@v4
         with:
           path: dist

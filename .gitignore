@@ -16,3 +16,5 @@ data/
 backups/
 *.db
 *.db-*
+
+account-dist/

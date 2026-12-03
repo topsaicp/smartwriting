@@ -6,6 +6,7 @@ on:
     paths:
       - 'dist/**'
       - 'frontend/**'
+      - 'prototype/**'
       - 'shared/**'
       - 'backend/**'
       - 'tests/**'
@@ -48,9 +49,9 @@ jobs:
         run: npm ci
       - name: Test application and backend
         run: npm test
-      - name: Build free browser workspace
+      - name: Build integrated learning prototype
         run: npm run build
-      - name: Upload free local workspace
+      - name: Upload preserved core and analytics
         uses: actions/upload-pages-artifact@v4
         with:
           path: dist

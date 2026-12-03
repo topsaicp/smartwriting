@@ -21,7 +21,7 @@
     if(v==='institution'&&actor!=='admin'){ctx?.toast('此页面仅向机构管理员演示账号开放。');return 'service';}
     if(v==='tutor'&&!['tutor','admin'].includes(actor)){ctx?.toast('请通过“演示角色”进入辅导老师工作台。');return 'service';}
     if(actor==='admin'&&!['institution','service','plans','orders','login','analytics','tutor','courses','reading','review','feedback'].includes(v))return 'institution';
-    
+
     return v;
   }
   function login(role){

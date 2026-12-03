@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createApp} from '../backend/server.mjs';
 import {openStore} from '../backend/store.mjs';
+import {isPublicPreview,previewStorage} from '../shared/public-preview.mjs';
 
 async function setup(t,verification='optional'){
   const db=openStore(':memory:'),app=createApp({db,env:{APP_ORIGIN:'http://127.0.0.1:4187',REGISTRATION:'open',EMAIL_VERIFICATION:verification},test:true});
@@ -9,8 +10,23 @@ async function setup(t,verification='optional'){
   const base='http://127.0.0.1:'+app.server.address().port;
   t.after(async()=>{await app.close();db.close();});
   const call=async(route,body,session={})=>{const response=await fetch(base+'/api/'+route,{method:body===undefined?'GET':'POST',headers:{Origin:'http://127.0.0.1:4187',...(body===undefined?{}:{'Content-Type':'application/json'}),...(session.cookie?{Cookie:session.cookie,'X-CSRF-Token':session.csrf}: {})},body:body===undefined?undefined:JSON.stringify(body)});return {status:response.status,data:await response.json(),cookie:response.headers.get('set-cookie')?.split(';')[0]};};
-  return {call,db};
+  return {call,db,base};
 }
+test('public preview only accepts its dedicated page and isolated storage',()=>{
+  assert.equal(isPublicPreview({mode:'preview'},'https://example.test/smartwriting/workspace.html'),true);
+  assert.equal(isPublicPreview({mode:'server'},'https://example.test/workspace.html'),false);
+  assert.equal(isPublicPreview({mode:'unconfigured'},'https://example.test/workspace.html'),false);
+  assert.equal(isPublicPreview({mode:'preview'},'https://example.test/index.html?preview=1'),false);
+  assert.notEqual(previewStorage.database,'scholarflow-learning-v3');
+  assert.notEqual(previewStorage.writing,'scholarflow-prototype-v1');
+});
+test('backend preview configuration keeps authentication required for real data',async t=>{
+  const {base,call}=await setup(t);
+  const config=await fetch(base+'/preview-config.js');assert.equal(config.status,200);
+  assert.match(await config.text(),/mode:'server'/);
+  assert.equal((await call('learning')).status,401);
+  assert.equal((await call('writing')).status,401);
+});
 test('simple registration works without SMTP, preserves unverified email status and cannot self-promote',async t=>{
   const {call,db}=await setup(t),body={name:'甲',email:'simple@example.test',password:'Unique-test-password-321',role:'admin',verified:true};
   const config=await call('config');assert.equal(config.data.registration,true);assert.equal(config.data.verificationRequired,false);assert.equal(config.data.recovery,false);

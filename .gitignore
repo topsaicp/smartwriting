@@ -18,3 +18,4 @@ backups/
 *.db-*
 
 account-dist/
+cloudflare-dist/

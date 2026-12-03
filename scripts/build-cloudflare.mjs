@@ -1,0 +1,12 @@
+import './build.mjs';
+import {cp,mkdir,writeFile,lstat} from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const output=path.join(root,'cloudflare-dist');
+await mkdir(output,{recursive:true});
+if((await lstat(output)).isSymbolicLink())throw Error('Cloudflare output must not be a symbolic link');
+await cp(path.join(root,'dist'),output,{recursive:true});
+await writeFile(path.join(output,'_redirects'),'/ /workspace.html 302\n');
+await writeFile(path.join(output,'_headers'),'/*\n  X-Robots-Tag: noindex, nofollow\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n');
+console.log('Cloudflare assets ready. Access policies must protect production, preview and custom hostnames before private delivery.');

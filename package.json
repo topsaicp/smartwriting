@@ -12,6 +12,7 @@
     "admin": "node --env-file-if-exists=.env backend/admin.mjs",
     "backup": "node --env-file-if-exists=.env backend/backup.mjs",
     "build": "node scripts/build.mjs",
+    "build:cloudflare": "node scripts/build-cloudflare.mjs",
     "build:account": "node scripts/build.mjs"
   },
   "dependencies": {
